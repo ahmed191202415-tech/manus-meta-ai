@@ -1,5 +1,6 @@
 """Expose the exact existing Meta GET routes without an unrestricted REST proxy."""
 from app.mcp_actions import require_write
+from app.core.mcp_meta_guard import validate_meta_inputs
 from app.schemas.meta_requests import AudienceUsersRequest, SmartMetaInsightsRequest
 
 META_READ_ROUTES = {
@@ -31,5 +32,6 @@ def register_legacy_meta_tools(mcp, get, post):
         require_write(confirmed)
         if not audience_id.isascii() or not audience_id.isdigit():
             raise ValueError("Invalid audience ID")
+        validate_meta_inputs(values)
         body = AudienceUsersRequest.model_validate(values)
         return await post("/custom_audiences/" + audience_id + "/users", body.model_dump(exclude_none=True))

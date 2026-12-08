@@ -50,6 +50,8 @@ def _redact_secrets(data):
         return {key: ("[REDACTED]" if str(key).casefold() in _REDACTED_KEYS else _redact_secrets(value)) for key, value in data.items()}
     if isinstance(data, list):
         return [_redact_secrets(item) for item in data]
+    if isinstance(data, str):
+        return re.sub(r"(?i)([?&](?:access_token|appsecret_proof|refresh_token|client_secret)=)[^&\s]+", r"\1[REDACTED]", data)
     return data
 
 
@@ -78,6 +80,9 @@ async def _post(path: str, payload: dict) -> dict:
 async def _get(path: str, payload: dict) -> dict:
     from app.core.mcp_meta_guard import validate_meta_inputs
     validate_meta_inputs(payload)
+    for key, value in payload.items():
+        if value is not None and (key.endswith('_id') or key == 'user_id') and not re.fullmatch(r'(?:act_)?[0-9]+(?:_[0-9]+)?|me', str(value)):
+            raise ValueError('Expected a Meta object ID for ' + key)
     return await _dispatch(path, payload, 'GET')
 
 
@@ -88,6 +93,11 @@ async def _dispatch(path: str, payload: dict, method: str) -> dict:
     authorization = request.headers.get("authorization", "")
     if not authorization.lower().startswith("bearer ") or not authorization[7:].strip():
         raise ValueError("Authorization: Bearer <existing API token> is required")
+    if path in {'/meta/query', '/meta/request'}:
+        from app.core.mcp_meta_guard import validate_meta_path, validate_meta_inputs
+        validate_meta_path(payload.get('path', ''))
+        validate_meta_inputs(payload.get('params') or {})
+        validate_meta_inputs(payload.get('data') or {})
     # Tenant-aware services must never use an arbitrary tenant ID from the caller.
     tenant_services = {
         "/tools/ga4", "/tools/website", "/tools/journey", "/tools/clarity",

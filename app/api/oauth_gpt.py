@@ -151,7 +151,7 @@ async def oauth_token(
         raise HTTPException(status_code=400, detail="Unsupported grant_type")
 
     auth_data = consume_auth_code(code)
-    if not auth_data:
+    if not auth_data or auth_data.get("mcp_resource") or auth_data.get("meta_user_id") == "google_ads_mutation_approval":
         raise HTTPException(status_code=400, detail="Invalid or expired code")
 
     app_token = create_app_token(tenant_id=auth_data["tenant_id"], meta_user_id=auth_data["meta_user_id"])

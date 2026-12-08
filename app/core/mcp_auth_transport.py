@@ -1,8 +1,9 @@
 """Authenticate MCP tool calls before the FastMCP dispatcher sees user data."""
 import json
 
-from app.core.mcp_oauth import READ_SCOPE, issuer, resource, writes_enabled
+from app.core.mcp_oauth import READ_SCOPE, WRITE_SCOPE, issuer, resource, writes_enabled
 from app.core.oauth_store import get_app_token_data
+from starlette.concurrency import run_in_threadpool
 
 _WRITE_TOOLS = {
     "create_meta_asset", "update_meta_asset", "create_page_post", "reply_to_page_comment",
@@ -64,7 +65,7 @@ class ProtectedMCP:
             auth = headers.get(b"authorization", b"").decode("latin1")
             token = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
             try:
-                identity = get_app_token_data(token) if token else None
+                identity = await run_in_threadpool(get_app_token_data, token) if token else None
                 valid = identity and identity.get("mcp_resource") == resource()
             except Exception:
                 valid = False
@@ -85,9 +86,11 @@ class ProtectedMCP:
                 return await send({"type": "http.response.body", "body": data})
             if not _readonly_allowed(payload.get("params") or {}) and not (identity.get("mcp_write") and writes_enabled()):
                 data = json.dumps({"jsonrpc": "2.0", "id": payload.get("id"),
-                                   "error": {"code": -32003, "message": "MCP OAuth access is read-only"}}).encode()
+                                   "error": {"code": -32003, "message": "MCP OAuth access is read-only; write access must be enabled and explicitly authorized"}}).encode()
+                challenge = f'Bearer error="insufficient_scope", scope="{READ_SCOPE} {WRITE_SCOPE}", resource_metadata="{issuer()}/.well-known/oauth-protected-resource"'
                 await send({"type": "http.response.start", "status": 403, "headers": [
                     (b"content-type", b"application/json"),
+                    (b"www-authenticate", challenge.encode()),
                     (b"content-length", str(len(data)).encode()),
                 ]})
                 return await send({"type": "http.response.body", "body": data})

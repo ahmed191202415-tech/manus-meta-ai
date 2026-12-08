@@ -15,6 +15,8 @@ class MCPResourceGuard:
             if path.rstrip("/") != "/mcp":
                 header = dict(scope.get("headers", [])).get(b"authorization", b"").decode("latin1")
                 token = header[7:].strip() if header.lower().startswith("bearer ") else ""
+                if token.startswith(("app_mcp_read_", "app_mcp_write_")):
+                    return await JSONResponse({"detail": "MCP credentials are restricted to the MCP resource"}, status_code=403)(scope, receive, send)
                 if token.startswith("app_"):
                     from app.core.oauth_store import get_app_token_data
                     try:
