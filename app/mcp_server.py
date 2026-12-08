@@ -13,7 +13,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 
 from app.config import PUBLIC_BASE_URL
 from app.core.mcp_auth_transport import ProtectedMCP
-from app.core.mcp_oauth import READ_SCOPE
+from app.core.mcp_oauth import READ_SCOPE, WRITE_SCOPE, writes_enabled
 from app.schemas.analysis_requests import AnalysisRunRequest
 from app.schemas.meta_requests import ReadOnlyMetaQueryRequest, SmartMetaInsightsRequest
 from app.schemas.gpt_tool_requests import IntentToolRequest
@@ -178,6 +178,9 @@ async def run_analysis(
 @mcp.tool()
 async def route_analysis_request(request: str, meta_account_id: str = "") -> dict:
     """Map an Arabic or English marketing question to supported API operations."""
+    from app.core.google_ads_gateway import _detect
+    if _detect(request):
+        raise ValueError("Use the dedicated Google Ads tools for Google Ads requests")
     body = IntentToolRequest.model_validate({
         "request": request,
         "meta_account_id": meta_account_id or None,
@@ -194,8 +197,12 @@ from app.mcp_reporting import register_reporting_tools
 register_reporting_tools(mcp, _post)
 from app.mcp_discovery import register_discovery_tools
 register_discovery_tools(mcp, _post)
+from app.mcp_google_ads import register_google_ads_tools
+register_google_ads_tools(mcp, _post)
 # ChatGPT uses this metadata to request account linking for every tool.
 for _tool in mcp._tool_manager.list_tools():
-    _tool.meta = {**(_tool.meta or {}), "securitySchemes": [{"type": "oauth2", "scopes": [READ_SCOPE]}]}
+    from app.core.mcp_auth_transport import _WRITE_TOOLS
+    _scopes = [READ_SCOPE, WRITE_SCOPE] if writes_enabled() and (_tool.name in _WRITE_TOOLS or _tool.name in {"page_comment_automation", "google_analytics", "manage_dashboards", "dashboard_runtime"}) else [READ_SCOPE]
+    _tool.meta = {**(_tool.meta or {}), "securitySchemes": [{"type": "oauth2", "scopes": _scopes}]}
 
 mcp_asgi_app = ProtectedMCP(mcp.streamable_http_app())

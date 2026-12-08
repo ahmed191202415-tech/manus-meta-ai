@@ -1,13 +1,13 @@
 """Authenticate MCP tool calls before the FastMCP dispatcher sees user data."""
 import json
 
-from app.core.mcp_oauth import READ_SCOPE, issuer, resource
+from app.core.mcp_oauth import READ_SCOPE, issuer, resource, writes_enabled
 from app.core.oauth_store import get_app_token_data
 
 _WRITE_TOOLS = {
     "create_meta_asset", "update_meta_asset", "create_page_post", "reply_to_page_comment",
     "moderate_page_comment", "delete_page_post", "delete_page_comment",
-    "set_page_comment_visibility", "generate_report",
+    "set_page_comment_visibility", "generate_report", "google_ads_prepare_change", "google_ads_commit_change", "legacy_api_write",
 }
 _READ_AUTOMATION = {
     "list_pages", "list_posts", "list_comments", "list_rules", "list_logs",
@@ -83,7 +83,7 @@ class ProtectedMCP:
                     (b"content-length", str(len(data)).encode()),
                 ]})
                 return await send({"type": "http.response.body", "body": data})
-            if not _readonly_allowed(payload.get("params") or {}):
+            if not _readonly_allowed(payload.get("params") or {}) and not (identity.get("mcp_write") and writes_enabled()):
                 data = json.dumps({"jsonrpc": "2.0", "id": payload.get("id"),
                                    "error": {"code": -32003, "message": "MCP OAuth access is read-only"}}).encode()
                 await send({"type": "http.response.start", "status": 403, "headers": [

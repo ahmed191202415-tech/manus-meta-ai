@@ -10,6 +10,16 @@ from fastapi import HTTPException
 from app.config import PUBLIC_BASE_URL
 
 READ_SCOPE = "ads.read"
+WRITE_SCOPE = "ads.write"
+
+
+def writes_enabled():
+    import os
+    return os.getenv("MCP_WRITES_ENABLED", "").lower() in {"1", "true", "yes"}
+
+
+def supported_scopes():
+    return [READ_SCOPE, WRITE_SCOPE] if writes_enabled() else [READ_SCOPE]
 _CHALLENGE = re.compile(r"^[A-Za-z0-9_-]{43}$")
 _VERIFIER = re.compile(r"^[A-Za-z0-9._~\-]{43,128}$")
 
