@@ -5,6 +5,7 @@ from urllib.parse import urlencode
 from app.config import GPT_OAUTH_CLIENT_ID, GPT_OAUTH_CLIENT_SECRET, PORTAL_PATH, PUBLIC_BASE_URL
 from app.core.connection_resolver import resolve_tenant_connection_state
 from app.core.gpt_oauth_state import encode_gpt_oauth_state
+from app.core.mcp_oauth import code_for_request, pending_context
 from app.core.auth import _clear_meta_session, _validate_meta_access_token
 from app.core.oauth_store import (
     create_app_token,
@@ -31,8 +32,10 @@ async def oauth_config():
     }
 
 
-def _portal_url_with_gpt_state(client_id: str, redirect_uri: str, state: str) -> str:
-    token = encode_gpt_oauth_state(client_id=client_id, redirect_uri=redirect_uri, state=state)
+def _portal_url_with_gpt_state(client_id: str, redirect_uri: str, state: str, request: Request | None = None) -> str:
+    # The caller's signed session carries the MCP PKCE context through the portal.
+    token = encode_gpt_oauth_state(client_id=client_id, redirect_uri=redirect_uri, state=state,
+                                   mcp_context=pending_context(request) if request else None)
     return f"{PORTAL_PATH}?{urlencode({'gpt_oauth': token})}"
 
 
@@ -55,7 +58,11 @@ async def oauth_authorize(
 ):
     del scope
 
-    if client_id != GPT_OAUTH_CLIENT_ID:
+    context = pending_context(request)
+    if context:
+        if context.get("client_id") != client_id or context.get("redirect_uri") != redirect_uri:
+            raise HTTPException(status_code=400, detail="MCP OAuth request mismatch")
+    elif client_id != GPT_OAUTH_CLIENT_ID:
         raise HTTPException(status_code=400, detail="Invalid client_id")
 
     if response_type != "code":
@@ -66,7 +73,7 @@ async def oauth_authorize(
         request.session["gpt_oauth_redirect_uri"] = redirect_uri
         request.session["gpt_oauth_state"] = state
         request.session["gpt_oauth_client_id"] = client_id
-        return RedirectResponse(url=_portal_url_with_gpt_state(client_id, redirect_uri, state), status_code=302)
+        return RedirectResponse(url=_portal_url_with_gpt_state(client_id, redirect_uri, state, request), status_code=302)
 
     request.session["gpt_oauth_redirect_uri"] = redirect_uri
     request.session["gpt_oauth_state"] = state
@@ -76,9 +83,9 @@ async def oauth_authorize(
     next_action = resolution.get("next_action")
 
     if next_action in {"show_setup", "show_email_gate", "show_blocked"}:
-        return RedirectResponse(url=_portal_url_with_gpt_state(client_id, redirect_uri, state), status_code=302)
+        return RedirectResponse(url=_portal_url_with_gpt_state(client_id, redirect_uri, state, request), status_code=302)
     if next_action in {"show_reconnect", "show_support"}:
-        return RedirectResponse(url=_portal_url_with_gpt_state(client_id, redirect_uri, state), status_code=302)
+        return RedirectResponse(url=_portal_url_with_gpt_state(client_id, redirect_uri, state, request), status_code=302)
 
     meta_user_id = request.session.get("meta_user_id") or resolution.get("connection", {}).get("meta_user_id")
 
@@ -97,7 +104,7 @@ async def oauth_authorize(
         request.session["tenant_id"] = tenant_id
         return RedirectResponse(url=f"/auth/meta/login?tenant_id={tenant_id}", status_code=302)
 
-    code = create_auth_code(tenant_id=tenant_id, meta_user_id=meta_user_id)
+    code = code_for_request(request, tenant_id, meta_user_id, create_auth_code)
     return RedirectResponse(url=_oauth_redirect_url(redirect_uri, code, state), status_code=302)
 
 
@@ -168,7 +175,7 @@ async def oauth_continue(request: Request):
         request.session["tenant_id"] = tenant_id
         return RedirectResponse(url=f"/auth/meta/login?tenant_id={tenant_id}", status_code=302)
 
-    code = create_auth_code(tenant_id=tenant_id, meta_user_id=meta_user_id)
+    code = code_for_request(request, tenant_id, meta_user_id, create_auth_code)
     final_url = _oauth_redirect_url(redirect_uri, code, state)
     request.session.pop("gpt_oauth_redirect_uri", None)
     request.session.pop("gpt_oauth_state", None)

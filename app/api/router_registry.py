@@ -31,6 +31,7 @@ from app.api.legal import router as legal_router
 from app.api.media import router as media_router
 from app.api.meta_raw import router as meta_router
 from app.api.oauth_gpt import router as oauth_gpt_router
+from app.api.mcp_oauth import router as mcp_oauth_router
 from app.api.pages import router as pages_router
 from app.api.pixels import router as pixels_router
 from app.api.reports import router as reports_router
@@ -65,6 +66,7 @@ API_ROUTERS = (
     analysis_docx_router,
     auth_meta_router,
     oauth_gpt_router,
+    mcp_oauth_router,
     tenant_portal_router,
     auth_google_router,
     ga4_router,

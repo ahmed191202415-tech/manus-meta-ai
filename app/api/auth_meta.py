@@ -7,6 +7,7 @@ from urllib.parse import urlencode
 from app.config import META_OAUTH_REDIRECT_URI, META_OAUTH_SCOPES, PORTAL_PATH, SESSION_SECRET
 from app.core.connection_resolver import resolve_tenant_connection_state
 from app.core.auth import _clear_meta_session, _validate_meta_access_token
+from app.core.mcp_oauth import code_for_request, pending_context
 from app.core.oauth_store import (
     create_auth_code,
     get_active_meta_connection_for_tenant,
@@ -29,6 +30,7 @@ def _encode_meta_state(request: Request, tenant_id: str) -> str:
         "tenant_id": tenant_id,
         "gpt_redirect_uri": request.session.get("gpt_oauth_redirect_uri"),
         "gpt_state": request.session.get("gpt_oauth_state"),
+        "mcp_context": pending_context(request),
     })
 
 
@@ -164,7 +166,10 @@ def _finish_meta_redirect(request: Request, tenant_id: str, meta_user_id: str, s
     gpt_redirect_uri = request.session.get("gpt_oauth_redirect_uri") or state_data.get("gpt_redirect_uri")
     gpt_state = request.session.get("gpt_oauth_state") or state_data.get("gpt_state")
     if gpt_redirect_uri:
-        oauth_code = create_auth_code(tenant_id=tenant_id, meta_user_id=meta_user_id)
+        if not pending_context(request) and state_data.get("mcp_context"):
+            request.session["mcp_oauth_context"] = state_data["mcp_context"]
+            request.session["gpt_oauth_redirect_uri"] = gpt_redirect_uri
+        oauth_code = code_for_request(request, tenant_id, meta_user_id, create_auth_code)
         request.session.pop("gpt_oauth_redirect_uri", None)
         request.session.pop("gpt_oauth_state", None)
         request.session.pop("gpt_oauth_client_id", None)

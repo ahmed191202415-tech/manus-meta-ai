@@ -93,6 +93,10 @@ create table if not exists public.oauth_codes (
   expires_at timestamptz not null,
   used boolean default false
 );
+alter table public.oauth_codes add column if not exists mcp_client_id text;
+alter table public.oauth_codes add column if not exists mcp_redirect_uri text;
+alter table public.oauth_codes add column if not exists mcp_resource text;
+alter table public.oauth_codes add column if not exists mcp_code_challenge text;
 
 create table if not exists public.app_tokens (
   app_token text primary key,
@@ -100,6 +104,7 @@ create table if not exists public.app_tokens (
   meta_user_id text not null,
   expires_at timestamptz not null
 );
+alter table public.app_tokens add column if not exists mcp_resource text;
 
 create table if not exists public.comment_automation_rules (
   rule_id text primary key,

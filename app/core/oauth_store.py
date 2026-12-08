@@ -923,7 +923,7 @@ def delete_meta_connection(meta_user_id: str, tenant_id: str | None = None):
     return _delete("meta_connections", params)
 
 
-def create_auth_code(tenant_id: str, meta_user_id: str, expires_in: int = 600):
+def create_auth_code(tenant_id: str, meta_user_id: str, expires_in: int = 600, mcp_context: dict | None = None):
     code = "code_" + secrets.token_urlsafe(24)
     expires_at = datetime.now(timezone.utc) + timedelta(seconds=expires_in)
     payload = {
@@ -933,6 +933,13 @@ def create_auth_code(tenant_id: str, meta_user_id: str, expires_in: int = 600):
         "expires_at": _dt(expires_at),
         "used": False,
     }
+    if mcp_context:
+        payload.update({
+            "mcp_client_id": mcp_context["client_id"],
+            "mcp_redirect_uri": mcp_context["redirect_uri"],
+            "mcp_resource": mcp_context["resource"],
+            "mcp_code_challenge": mcp_context["code_challenge"],
+        })
     _post("oauth_codes", payload, prefer="return=representation")
     return code
 
@@ -957,7 +964,7 @@ def consume_auth_code(code: str):
     return row
 
 
-def create_app_token(tenant_id: str, meta_user_id: str, expires_in: int = 86400):
+def create_app_token(tenant_id: str, meta_user_id: str, expires_in: int = 86400, mcp_resource: str | None = None):
     token = "app_" + secrets.token_urlsafe(32)
     expires_at = datetime.now(timezone.utc) + timedelta(seconds=expires_in)
     payload = {
@@ -966,8 +973,23 @@ def create_app_token(tenant_id: str, meta_user_id: str, expires_in: int = 86400)
         "meta_user_id": _clean(meta_user_id),
         "expires_at": _dt(expires_at),
     }
+    if mcp_resource:
+        payload["mcp_resource"] = mcp_resource
     _post("app_tokens", payload, prefer="return=representation")
     return token
+
+
+def get_mcp_auth_code(code: str):
+    return _get_single("oauth_codes", {"code": f"eq.{_clean(code)}", "select": "*", "limit": "1"})
+
+
+def consume_mcp_auth_code(code: str):
+    # The conditional update makes a code single-use even when two requests race.
+    rows = _patch("oauth_codes", {
+        "code": f"eq.{_clean(code)}", "used": "eq.false",
+        "expires_at": f"gt.{_dt(datetime.now(timezone.utc))}",
+    }, {"used": True}, prefer="return=representation")
+    return rows[0] if rows else None
 
 
 def delete_app_tokens(meta_user_id: str | None = None, tenant_id: str | None = None):
@@ -1252,6 +1274,7 @@ def get_app_token_data(token: str):
 
     meta_app = get_tenant_meta_app(row["tenant_id"])
     return {
+        "mcp_resource": row.get("mcp_resource"),
         "tenant_id": row["tenant_id"],
         "meta_access_token": connection["meta_access_token"],
         "meta_user_id": connection["meta_user_id"],

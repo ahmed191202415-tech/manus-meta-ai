@@ -7,11 +7,12 @@ def _serializer() -> URLSafeSerializer:
     return URLSafeSerializer(SESSION_SECRET, salt="gpt-oauth-return")
 
 
-def encode_gpt_oauth_state(client_id: str, redirect_uri: str, state: str = "") -> str:
+def encode_gpt_oauth_state(client_id: str, redirect_uri: str, state: str = "", mcp_context: dict | None = None) -> str:
     return _serializer().dumps({
         "client_id": client_id,
         "redirect_uri": redirect_uri,
         "state": state,
+        "mcp_context": mcp_context,
     })
 
 
