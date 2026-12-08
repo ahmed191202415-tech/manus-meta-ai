@@ -2,6 +2,7 @@
 from app.schemas.meta_requests import ReadOnlyMetaQueryRequest
 from app.schemas.analysis_requests import AnalysisRunRequest
 from app.mcp_actions import require_write
+from app.core.mcp_meta_guard import validate_meta_path, validate_meta_inputs
 from app.schemas.gpt_tool_requests import (
     GA4ToolRequest, MetaTrackingToolRequest, WebsiteToolRequest,
     JourneyToolRequest, ClarityToolRequest,
@@ -16,7 +17,7 @@ def register_tools(mcp, post):
         """List service families supported by the MCP adapter."""
         return {"services": [
             "meta_ads", "facebook_pages", "comments", "automation",
-            "tracking", "ga4", "clarity", "customer_journey", "reports", "dashboards"
+            "tracking", "google_ads", "ga4", "clarity", "customer_journey", "reports", "dashboards"
         ]}
 
     @mcp.tool()
@@ -31,7 +32,9 @@ def register_tools(mcp, post):
         comments, insights, audiences and Meta Graph resources.
         When working with a Facebook Page specify its page_id.
         """
+        validate_meta_path(path)
         values = params or {}
+        validate_meta_inputs(values)
         fields = str(values.get("fields") or "").lower()
         if any(secret in fields for secret in ("access_token", "app_secret", "client_secret")):
             raise ValueError("Credential fields cannot be returned over MCP")

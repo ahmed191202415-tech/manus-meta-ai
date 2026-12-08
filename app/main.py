@@ -9,6 +9,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from app.config import ALLOW_ORIGINS, GPT_RESPONSE_MAX_BYTES, PUBLIC_BASE_URL, SESSION_SECRET
 from app.core.response_guard import ResponseGuardMiddleware
+from app.core.mcp_resource_guard import MCPResourceGuard
 from app.api.router_registry import include_api_routers
 
 openapi_servers = [{"url": PUBLIC_BASE_URL}] if PUBLIC_BASE_URL else None
@@ -162,6 +163,7 @@ def create_app() -> FastAPI:
         max_bytes=GPT_RESPONSE_MAX_BYTES,
         guarded_paths=GPT_DATA_PATHS,
     )
+    application.add_middleware(MCPResourceGuard)
     include_api_routers(application)
     application.mount("/mcp", mcp_asgi_app)
     return application

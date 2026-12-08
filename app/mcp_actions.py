@@ -6,6 +6,7 @@ and the operator explicitly enables MCP writes in the server environment.
 """
 import os
 from urllib.parse import quote
+from app.core.mcp_meta_guard import validate_meta_path, validate_meta_inputs
 
 from app.schemas.meta_requests import (
     RawMetaRequest, CampaignCreateRequest, AdSetCreateRequest,
@@ -44,20 +45,27 @@ def register_action_tools(mcp, post):
         if kind not in models:
             raise ValueError("kind must be campaign, adset, ad, creative, pixel or audience")
         model, endpoint = models[kind]
+        validate_meta_inputs(values)
         body = model.model_validate(values)
         return await post(endpoint, body.model_dump(exclude_none=True))
 
     @mcp.tool()
     async def update_meta_asset(method: str, path: str, values: dict | None = None,
-                                page_id: str = "", confirmed: bool = False) -> dict:
+                                page_id: str = "", confirmed: bool = False, params: dict | None = None,
+                                source_audience_id: str = "", audience_retention_days: int | None = None) -> dict:
         """Change campaign/adset/ad status, budgets, targeting, creative,
         Page objects or other Meta Graph entities. method is POST or DELETE.
         Confirm the exact target and data before executing.
         """
         require_write(confirmed)
+        validate_meta_path(path)
+        validate_meta_inputs(values or {})
+        validate_meta_inputs(params or {})
         body = RawMetaRequest.model_validate({
             "method": method, "path": path, "data": values or {},
-            "page_id": page_id or None,
+            "page_id": page_id or None, "params": params or {},
+            "source_audience_id": source_audience_id or None,
+            "audience_retention_days": audience_retention_days,
         })
         return await post("/meta/request", body.model_dump(exclude_none=True))
 

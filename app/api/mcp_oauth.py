@@ -10,7 +10,7 @@ from fastapi import APIRouter, Form, HTTPException, Request
 
 from app.config import MCP_OAUTH_CLIENT_ID, MCP_OAUTH_CLIENT_SECRET
 from app.core.mcp_oauth import (
-    READ_SCOPE, issuer, resource, validate_challenge, validate_redirect, verify_pkce,
+    READ_SCOPE, WRITE_SCOPE, supported_scopes, issuer, resource, validate_challenge, validate_redirect, verify_pkce,
 )
 from app.core.oauth_store import (
     consume_mcp_auth_code, create_app_token, get_mcp_auth_code,
@@ -23,7 +23,7 @@ router = APIRouter(tags=["mcp-oauth"])
 @router.get("/.well-known/oauth-protected-resource", include_in_schema=False)
 @router.get("/.well-known/oauth-protected-resource/mcp", include_in_schema=False)
 async def protected_resource_metadata():
-    return {"resource": resource(), "authorization_servers": [issuer()], "scopes_supported": [READ_SCOPE]}
+    return {"resource": resource(), "authorization_servers": [issuer()], "scopes_supported": supported_scopes()}
 
 
 @router.get("/.well-known/oauth-authorization-server", include_in_schema=False)
@@ -37,7 +37,7 @@ async def authorization_server_metadata():
         "grant_types_supported": ["authorization_code"],
         "code_challenge_methods_supported": ["S256"],
         "token_endpoint_auth_methods_supported": ["client_secret_post"],
-        "scopes_supported": [READ_SCOPE],
+        "scopes_supported": supported_scopes(),
     }
 
 
@@ -54,13 +54,14 @@ async def mcp_authorize(
         raise HTTPException(400, "Unknown MCP OAuth client")
     if response_type != "code" or requested_resource != resource():
         raise HTTPException(400, "Invalid MCP OAuth resource or response type")
-    if scope != READ_SCOPE:
-        raise HTTPException(400, "Only read access is available")
+    scopes = set(scope.split())
+    if READ_SCOPE not in scopes or not scopes.issubset(supported_scopes()):
+        raise HTTPException(400, "Unsupported OAuth scope")
     validate_redirect(redirect_uri)
     validate_challenge(code_challenge, code_challenge_method)
     request.session["mcp_oauth_context"] = {
         "client_id": client_id, "redirect_uri": redirect_uri,
-        "resource": requested_resource, "code_challenge": code_challenge,
+        "resource": requested_resource, "code_challenge": code_challenge, "scope": scope,
     }
     return await oauth_authorize(request, client_id, redirect_uri, response_type, state, scope)
 
@@ -91,5 +92,7 @@ async def mcp_token(
     row = consume_mcp_auth_code(code)
     if not row:
         raise HTTPException(400, "MCP authorization code already used")
-    token = create_app_token(row["tenant_id"], row["meta_user_id"], mcp_resource=requested_resource)
-    return {"access_token": token, "token_type": "Bearer", "expires_in": 86400, "scope": READ_SCOPE}
+    write = code.startswith("code_mcp_write_") and WRITE_SCOPE in supported_scopes()
+    token = create_app_token(row["tenant_id"], row["meta_user_id"], mcp_resource=requested_resource, mcp_write=write)
+    from fastapi.responses import JSONResponse
+    return JSONResponse({"access_token": token, "token_type": "Bearer", "expires_in": 86400, "scope": READ_SCOPE + (" " + WRITE_SCOPE if write else "")}, headers={"Cache-Control": "no-store", "Pragma": "no-cache"})

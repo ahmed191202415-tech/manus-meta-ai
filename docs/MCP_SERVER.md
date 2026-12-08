@@ -47,19 +47,11 @@ and configured tenant connections.
 
 ## Writes and safeguards
 
-The ChatGPT OAuth connection is **read-only**. Its token cannot invoke any
-create, update, delete, publish, comment reply, automation change or dashboard
-mutation, even if the server has `MCP_WRITES_ENABLED=true`. Data reports can be
-read, but generating export files is not yet available through this connection.
-Do not enable writes for the first rollout.
-
-The existing write tool implementations are disabled by default. A future
-write-capable rollout would also need a separate write scope and reliable
-client approval. The legacy environment flag is:
-
-```
-MCP_WRITES_ENABLED=true
-```
+ChatGPT MCP OAuth defaults to read-only. To opt into write access, configure
+`MCP_WRITES_ENABLED=true`, then reconnect with both `ads.read ads.write`.
+Existing read-only credentials are not upgraded automatically. Google Ads uses
+the restored legacy gateway and its validate-only / one-time approval flow.
+MCP-issued tokens are restricted to the MCP resource.
 
 Every write tool also requires `confirmed=true` after the connecting client
 has shown the exact target, proposed values, likely external effects and
@@ -72,7 +64,7 @@ Meta campaigns, Ad Sets and Ads default to PAUSED when creating via the typed
 endpoints unless a different status is explicitly supplied. Financial edits
 and deletions should be separately confirmed.
 
-Keep this flag `false` until that separate write rollout is designed and tested.
+Keep this flag `false` until regression and live permission checks pass.
 
 ## Railway deployment
 
@@ -102,6 +94,10 @@ Actions login and REST routes remain separate.
 Run `python -m pytest -q tests/test_mcp_adapter.py tests/test_mcp_comprehensive.py`
 plus the existing app regression tests. The GitHub workflow
 `.github/workflows/mcp-validation.yml` also runs these checks.
+
+## Google Ads
+
+Use google_ads_read, google_ads_prepare_change and google_ads_commit_change. See [legacy Google Ads capabilities](google-ads-gpt-action.md). Google authorization must include the adwords scope. Campaign clone remains preview-only, as in the restored implementation.
 
 ## Limitations
 
