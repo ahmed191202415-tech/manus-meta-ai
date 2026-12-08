@@ -7,7 +7,7 @@ from app.core.oauth_store import get_app_token_data
 _WRITE_TOOLS = {
     "create_meta_asset", "update_meta_asset", "create_page_post", "reply_to_page_comment",
     "moderate_page_comment", "delete_page_post", "delete_page_comment",
-    "set_page_comment_visibility", "generate_report", "google_ads_prepare_change", "google_ads_commit_change", "legacy_api_write",
+    "set_page_comment_visibility", "generate_report", "google_ads_prepare_change", "google_ads_commit_change", "manage_audience_users",
 }
 _READ_AUTOMATION = {
     "list_pages", "list_posts", "list_comments", "list_rules", "list_logs",

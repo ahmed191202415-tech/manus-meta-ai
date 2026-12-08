@@ -4,6 +4,7 @@ Connect at /mcp with Streamable HTTP. An Authorization: Bearer header is
 forwarded to the existing API authentication resolver. Write tools require separate scope and explicit approval.
 """
 from urllib.parse import urlparse
+import re
 
 import httpx
 from mcp.server.fastmcp import FastMCP
@@ -41,7 +42,7 @@ mcp = FastMCP("Super Ad Analysis", streamable_http_path="/", stateless_http=True
 ))
 
 
-_REDACTED_KEYS = {"access_token", "page_access_token", "meta_access_token", "refresh_token", "client_secret", "app_secret", "api_key", "authorization", "password"}
+_REDACTED_KEYS = {"access_token", "page_access_token", "meta_access_token", "refresh_token", "client_secret", "app_secret", "api_key", "authorization", "password", "appsecret_proof", "input_token", "app_token"}
 
 
 def _redact_secrets(data):
@@ -71,6 +72,16 @@ def _bind_tenant_payload(path: str, payload: dict, tenant: str) -> dict:
 
 
 async def _post(path: str, payload: dict) -> dict:
+    return await _dispatch(path, payload, 'POST')
+
+
+async def _get(path: str, payload: dict) -> dict:
+    from app.core.mcp_meta_guard import validate_meta_inputs
+    validate_meta_inputs(payload)
+    return await _dispatch(path, payload, 'GET')
+
+
+async def _dispatch(path: str, payload: dict, method: str) -> dict:
     request = request_ctx.get().request
     if request is None:
         raise ValueError('MCP requires an HTTP request context')
@@ -104,7 +115,7 @@ async def _post(path: str, payload: dict) -> dict:
             base_url="http://internal",
             timeout=120.0,
         ) as client:
-            response = await client.post(path, json=payload, headers={"authorization": authorization})
+            response = await client.request(method, path, headers={"authorization": authorization}, **({"params": payload} if method == "GET" else {"json": payload}))
     finally:
         internal_mcp_dispatch.reset(marker)
     if response.status_code >= 400:
@@ -199,6 +210,8 @@ from app.mcp_discovery import register_discovery_tools
 register_discovery_tools(mcp, _post)
 from app.mcp_google_ads import register_google_ads_tools
 register_google_ads_tools(mcp, _post)
+from app.mcp_legacy_meta import register_legacy_meta_tools
+register_legacy_meta_tools(mcp, _get, _post)
 # ChatGPT uses this metadata to request account linking for every tool.
 for _tool in mcp._tool_manager.list_tools():
     from app.core.mcp_auth_transport import _WRITE_TOOLS

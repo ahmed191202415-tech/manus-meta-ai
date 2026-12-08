@@ -24,6 +24,13 @@ This is a code-level routing audit, not a claim of live Meta/GA4 account access.
 | /api/dashboard-runtime/v2/workflow | dashboard_runtime | Validate/preview/execute/publish section |
 | /tools/intent | route_analysis_request | Natural-language intent dispatch |
 
+## Restored legacy capabilities
+
+- `meta_read_legacy` exposes the 17 original Meta GET endpoints with their original filtering and pagination; `meta_insights_advanced` preserves the complete smart insights request.
+- `update_meta_asset` accepts the original raw write parameters including source-audience cloning and retention days; `manage_audience_users` exposes the original audience membership endpoint with write approval.
+- `google_ads_read`, `google_ads_prepare_change`, `google_ads_commit_change` expose the restored Google Ads intent gateway. Clone is preview-only, matching the previous API. Google Ads unsupported operations remain outside the legacy allowlist.
+- Authentication, admin, webhook callbacks and unauthenticated global dashboard CRUD are not made arbitrary MCP proxy routes. Tenant-safe dashboard operations use the existing dashboard tools.
+
 ## Important operational details
 
 - Meta Graph API permissions, Page tasks, app review and selected tenant determine what works with real accounts.

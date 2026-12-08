@@ -94,4 +94,5 @@ async def mcp_token(
         raise HTTPException(400, "MCP authorization code already used")
     write = code.startswith("code_mcp_write_") and WRITE_SCOPE in supported_scopes()
     token = create_app_token(row["tenant_id"], row["meta_user_id"], mcp_resource=requested_resource, mcp_write=write)
-    return {"access_token": token, "token_type": "Bearer", "expires_in": 86400, "scope": READ_SCOPE + (" " + WRITE_SCOPE if write else "")}
+    from fastapi.responses import JSONResponse
+    return JSONResponse({"access_token": token, "token_type": "Bearer", "expires_in": 86400, "scope": READ_SCOPE + (" " + WRITE_SCOPE if write else "")}, headers={"Cache-Control": "no-store", "Pragma": "no-cache"})
