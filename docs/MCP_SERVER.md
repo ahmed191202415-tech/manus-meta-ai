@@ -12,11 +12,14 @@ internal transport route is `/`. Connect using the **trailing slash**:
 https://YOUR-RAILWAY-HOST/mcp/
 ```
 
-Use the original application's bearer credentials in the MCP client's
-`Authorization: Bearer ...` header. The MCP adapter forwards this bearer
-header to the corresponding in-process FastAPI operation. Do not use a GitHub
-token. Do not put credentials in the URL. The selected tenant's Meta, Google
-and Clarity permissions determine the data that is actually available.
+For ChatGPT, configure **OAuth with a predefined client** using the
+`MCP_OAUTH_CLIENT_ID` and `MCP_OAUTH_CLIENT_SECRET` set in Railway. If these
+are omitted, the existing `GPT_OAUTH_CLIENT_ID` and `GPT_OAUTH_CLIENT_SECRET`
+are reused. Enter the secret only in the secure plugin configuration, never in
+the URL, repository, or chat. Account linking uses the existing tenant portal,
+and access tokens are bound to the MCP resource and checked on every tool call.
+The selected tenant's Meta, Google and Clarity permissions still determine
+which data is available.
 
 `PUBLIC_BASE_URL` must match the public Railway service origin for MCP
 Host/Origin security validation.
@@ -44,8 +47,15 @@ and configured tenant connections.
 
 ## Writes and safeguards
 
-**Read operations work with existing API credentials.** Remote MCP writes are
-disabled by default. To allow edits, add this to Railway:
+The ChatGPT OAuth connection is **read-only**. Its token cannot invoke any
+create, update, delete, publish, comment reply, automation change or dashboard
+mutation, even if the server has `MCP_WRITES_ENABLED=true`. Data reports can be
+read, but generating export files is not yet available through this connection.
+Do not enable writes for the first rollout.
+
+The existing write tool implementations are disabled by default. A future
+write-capable rollout would also need a separate write scope and reliable
+client approval. The legacy environment flag is:
 
 ```
 MCP_WRITES_ENABLED=true
@@ -62,8 +72,7 @@ Meta campaigns, Ad Sets and Ads default to PAUSED when creating via the typed
 endpoints unless a different status is explicitly supplied. Financial edits
 and deletions should be separately confirmed.
 
-**Read-only production rollout is recommended first.** Enable write support
-only after your tenant authentication and scopes have been verified.
+Keep this flag `false` until that separate write rollout is designed and tested.
 
 ## Railway deployment
 
@@ -78,6 +87,18 @@ Merge after tests pass and deploy the main branch. Verify both:
 - `/docs` — existing REST API is available
 - `/mcp/` — MCP initialize, tools/list and authenticated tools/call work
 
+Before deployment, apply the new `oauth_codes` and `app_tokens` columns in
+`supabase/multi_tenant_schema.sql`; they store PKCE, redirect, resource and
+token audience. Set `PUBLIC_BASE_URL` to the exact HTTPS Railway origin and
+configure the MCP OAuth client credentials. ChatGPT's OAuth callback must be
+one of its documented `chatgpt.com` connector callbacks.
+
+Check the OAuth metadata at `/.well-known/oauth-protected-resource` and
+`/.well-known/oauth-authorization-server`, then use the MCP URL above to create
+the private ChatGPT plugin and link a test tenant. Expect the server to reject
+unauthenticated tool calls with a resource metadata challenge. Existing GPT
+Actions login and REST routes remain separate.
+
 Run `python -m pytest -q tests/test_mcp_adapter.py tests/test_mcp_comprehensive.py`
 plus the existing app regression tests. The GitHub workflow
 `.github/workflows/mcp-validation.yml` also runs these checks.
@@ -86,9 +107,9 @@ plus the existing app regression tests. The GitHub workflow
 
 - The integration has not been deployed to your Railway service by a commit
   alone. Deployment and live Meta Page permissions must be tested separately.
-- OAuth account linking still happens via the existing portal / OAuth routes.
-- The MCP transport currently expects a caller-supplied bearer credential.
-  Some MCP clients require a standards-based OAuth authorization server; such
-  clients may need an additional OAuth compatibility layer.
+- OAuth issues 24-hour access tokens without refresh tokens; expired connections
+  need to be relinked. A refresh flow is needed for long-lived installations.
+- The OAuth connection accepts the two ChatGPT callback formats documented by
+  OpenAI. Other MCP clients need a separately registered callback policy.
 - Background Meta webhook subscriptions rely on the existing public webhook
   route and correct Meta App configuration, not just the MCP endpoint.

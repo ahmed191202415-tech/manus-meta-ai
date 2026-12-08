@@ -836,6 +836,8 @@ async def portal_home(request: Request, email: str | None = None, gpt_oauth: str
         request.session["gpt_oauth_redirect_uri"] = gpt_state.get("redirect_uri")
         request.session["gpt_oauth_state"] = gpt_state.get("state") or ""
         request.session["gpt_oauth_client_id"] = gpt_state.get("client_id")
+        if gpt_state.get("mcp_context"):
+            request.session["mcp_oauth_context"] = gpt_state["mcp_context"]
 
     if email and not request.session.get("tenant_id"):
         try:
