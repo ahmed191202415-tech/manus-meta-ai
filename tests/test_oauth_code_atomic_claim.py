@@ -18,7 +18,7 @@ def test_concurrent_consumers_use_one_conditional_write(monkeypatch):
     monkeypatch.setattr(store, "_get_single", lambda *a, **k: pytest.fail("A read before claim is not atomic"))
     def conditional_patch(table, params, payload, prefer):
         assert table == "oauth_codes"
-        assert params == {"code": "eq.code_test", "used": "eq.false", "expires_at": "gt." + now.isoformat()}
+        assert params == {"code": "eq.code_test", "used": "eq.false", "mcp_resource": "is.null", "expires_at": "gt." + now.isoformat()}
         assert payload == {"used": True} and prefer == "return=representation"
         calls.append(params)
         barrier.wait(timeout=5)
