@@ -1,8 +1,7 @@
-"""Read-only MCP adapter for the existing advertising intelligence API.
+"""Scoped MCP adapter for the existing advertising intelligence API.
 
 Connect at /mcp with Streamable HTTP. An Authorization: Bearer header is
-forwarded to the existing API authentication resolver. No Meta write tools
-are exposed by this adapter.
+forwarded to the existing API authentication resolver. Write tools require separate scope and explicit approval.
 """
 from urllib.parse import urlparse
 
@@ -97,16 +96,17 @@ async def _post(path: str, payload: dict) -> dict:
     # Local ASGI calls reuse authorization and validation without exposing an
     # internal HTTP service or duplicating analytics logic.
     from app.main import app
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app),
-        base_url="http://internal",
-        timeout=120.0,
-    ) as client:
-        response = await client.post(
-            path,
-            json=payload,
-            headers={"authorization": authorization},
-        )
+    from app.core.mcp_resource_guard import internal_mcp_dispatch
+    marker = internal_mcp_dispatch.set(True)
+    try:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://internal",
+            timeout=120.0,
+        ) as client:
+            response = await client.post(path, json=payload, headers={"authorization": authorization})
+    finally:
+        internal_mcp_dispatch.reset(marker)
     if response.status_code >= 400:
         # Provider errors can echo credentials or submitted inputs. Do not
         # serialize their raw response into an MCP tool result.

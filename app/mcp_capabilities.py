@@ -16,7 +16,7 @@ def register_tools(mcp, post):
         """List service families supported by the MCP adapter."""
         return {"services": [
             "meta_ads", "facebook_pages", "comments", "automation",
-            "tracking", "ga4", "clarity", "customer_journey", "reports", "dashboards"
+            "tracking", "google_ads", "ga4", "clarity", "customer_journey", "reports", "dashboards"
         ]}
 
     @mcp.tool()
