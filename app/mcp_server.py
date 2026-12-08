@@ -12,6 +12,8 @@ from mcp.server.lowlevel.server import request_ctx
 from mcp.server.transport_security import TransportSecuritySettings
 
 from app.config import PUBLIC_BASE_URL
+from app.core.mcp_auth_transport import ProtectedMCP
+from app.core.mcp_oauth import READ_SCOPE
 from app.schemas.analysis_requests import AnalysisRunRequest
 from app.schemas.meta_requests import ReadOnlyMetaQueryRequest, SmartMetaInsightsRequest
 from app.schemas.gpt_tool_requests import IntentToolRequest
@@ -106,7 +108,9 @@ async def _post(path: str, payload: dict) -> dict:
             headers={"authorization": authorization},
         )
     if response.status_code >= 400:
-        raise ValueError(f"API {response.status_code}: {response.text[:1500]}")
+        # Provider errors can echo credentials or submitted inputs. Do not
+        # serialize their raw response into an MCP tool result.
+        raise ValueError(f"API request failed with HTTP {response.status_code}")
     return _redact_secrets(response.json())
 
 
@@ -190,4 +194,8 @@ from app.mcp_reporting import register_reporting_tools
 register_reporting_tools(mcp, _post)
 from app.mcp_discovery import register_discovery_tools
 register_discovery_tools(mcp, _post)
-mcp_asgi_app = mcp.streamable_http_app()
+# ChatGPT uses this metadata to request account linking for every tool.
+for _tool in mcp._tool_manager.list_tools():
+    _tool.meta = {**(_tool.meta or {}), "securitySchemes": [{"type": "oauth2", "scopes": [READ_SCOPE]}]}
+
+mcp_asgi_app = ProtectedMCP(mcp.streamable_http_app())
